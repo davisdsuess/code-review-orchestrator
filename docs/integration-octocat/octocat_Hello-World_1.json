@@ -1,0 +1,229 @@
+{
+  "pullRequest": {
+    "owner": "octocat",
+    "repo": "Hello-World",
+    "number": 1
+  },
+  "fileReviews": [
+    {
+      "file": "README",
+      "codeQuality": {
+        "file": "README",
+        "issues": [
+          {
+            "line": 2,
+            "severity": "high",
+            "category": "maintainability",
+            "description": "Shell command and its description are concatenated on the same line without any separator. '$ mkdir ~/Hello-World' runs directly into 'Creates a directory...' making the command unreadable and impossible to copy-paste correctly.",
+            "suggestion": "Separate the command from its description using a newline or inline comment style, e.g.:\n  $ mkdir ~/Hello-World\n  Creates a directory for your project called \"Hello-World\" in your user directory"
+          },
+          {
+            "line": 3,
+            "severity": "high",
+            "category": "maintainability",
+            "description": "Same concatenation problem: '$ cd ~/Hello-World' is merged with its description 'Changes the current working directory...' on one line, making the command unreadable.",
+            "suggestion": "$ cd ~/Hello-World\nChanges the current working directory to your newly created directory"
+          },
+          {
+            "line": 4,
+            "severity": "high",
+            "category": "maintainability",
+            "description": "'$ git init' is concatenated with 'Sets up the necessary Git files' on a single line with no separator.",
+            "suggestion": "$ git init\nSets up the necessary Git files"
+          },
+          {
+            "line": 1,
+            "severity": "medium",
+            "category": "maintainability",
+            "description": "The file has no title, section headers, or structural markup (e.g. Markdown headings). README files are the primary entry point for a repository and should include at minimum a project title and a brief description to orient readers.",
+            "suggestion": "Add a top-level heading and introductory sentence, e.g.:\n  # Hello-World\n  A tutorial repository demonstrating basic Git setup."
+          },
+          {
+            "line": 2,
+            "severity": "medium",
+            "category": "best-practice",
+            "description": "Shell commands are presented as plain text rather than in a code block. Rendering environments (GitHub, GitLab, etc.) will not distinguish them from prose, making the instructions harder to follow.",
+            "suggestion": "Wrap all shell commands in a fenced code block:\n  ```sh\n  mkdir ~/Hello-World\n  cd ~/Hello-World\n  git init\n  touch README\n  ```"
+          },
+          {
+            "line": 5,
+            "severity": "low",
+            "category": "maintainability",
+            "description": "The example output path '/Users/your_user_directory/Hello-World/.git/' uses a placeholder that does not match the placeholder style used anywhere else, and is mixed inline with commands rather than clearly labelled as sample output.",
+            "suggestion": "Label it explicitly: 'Expected output: Initialized empty Git repository in /Users/<your-username>/Hello-World/.git/'"
+          },
+          {
+            "line": 6,
+            "severity": "low",
+            "category": "best-practice",
+            "description": "The file is missing a newline at the end of the last line ('$ touch README'). This is a POSIX requirement for text files and causes warnings in many editors and diff tools.",
+            "suggestion": "Add a trailing newline character after the last line."
+          }
+        ],
+        "overallScore": 41,
+        "summary": "The README file has severe formatting defects: every shell command is concatenated directly with its description text on the same line, making all commands unreadable and uncopyable. The file also lacks structural markup, code fencing for commands, and a trailing newline. The security-analysis skill found no security concerns (the file contains no code, credentials, or executable logic); the javascript-best-practices skill was not applicable to this plain-text file."
+      },
+      "testCoverage": {
+        "file": "README",
+        "hasTests": false,
+        "testFiles": [],
+        "untestedPaths": [
+          {
+            "type": "edge-case",
+            "location": "shell command: mkdir (line 2)",
+            "priority": "low",
+            "reasoning": "The mkdir command and its inline description are concatenated without whitespace ('Hello-WorldCreates'), making the instruction malformed and potentially confusing or misleading to readers. A documentation linting or prose check would catch this formatting defect.",
+            "suggestedTest": "// Using a shell-script integration test or a CI doc-lint step:\n// it('README commands are separated from their descriptions', () => {\n//   const content = fs.readFileSync('README', 'utf8');\n//   const lines = content.split('\\n');\n//   lines.forEach((line, i) => {\n//     if (line.startsWith('$')) {\n//       expect(line).toMatch(/^\\$ [a-z]+ [^A-Z]*$/, `Line ${i + 1} has a command concatenated with prose: ${line}`);\n//     }\n//   });\n// });"
+          },
+          {
+            "type": "edge-case",
+            "location": "shell command: cd (line 3)",
+            "priority": "low",
+            "reasoning": "Same concatenation defect: 'Hello-WorldChanges' merges the path argument with the description text. A reader following the instructions literally would pass an invalid directory name to cd.",
+            "suggestedTest": "// expect(lines[2]).toMatch(/^\\$ cd ~\\/Hello-World\\s+/, 'cd command must be separated from its description by whitespace');"
+          },
+          {
+            "type": "edge-case",
+            "location": "shell command: git init (line 4)",
+            "priority": "low",
+            "reasoning": "'git initSets' concatenates the command with its description. A doc-lint check would flag that every command line must have whitespace between the shell token and any trailing prose.",
+            "suggestedTest": "// expect(lines[3]).toMatch(/^\\$ git init\\s+/, 'git init command must be separated from its description by whitespace');"
+          },
+          {
+            "type": "edge-case",
+            "location": "expected output line (line 5)",
+            "priority": "low",
+            "reasoning": "The hardcoded path '/Users/your_user_directory/Hello-World/.git/' uses a placeholder username. A documentation test could assert that placeholder text is clearly marked (e.g. wrapped in angle brackets or otherwise distinguished) so readers are not misled into treating it as a literal path.",
+            "suggestedTest": "// it('README placeholders are clearly marked', () => {\n//   const content = fs.readFileSync('README', 'utf8');\n//   expect(content).not.toMatch(/\\/Users\\/your_user_directory/, 'Use <your_user_directory> or similar to mark placeholders');\n// });"
+          },
+          {
+            "type": "edge-case",
+            "location": "file: missing newline at end of file (line 6)",
+            "priority": "low",
+            "reasoning": "The patch explicitly notes 'No newline at end of file'. Many tools and editors warn on files that do not end with a newline. A simple CI lint step can enforce this convention.",
+            "suggestedTest": "// it('README ends with a newline', () => {\n//   const content = fs.readFileSync('README', 'utf8');\n//   expect(content.endsWith('\\n')).toBe(true);\n// });"
+          }
+        ],
+        "coverageEstimate": 0,
+        "summary": "The README is a plain-text documentation file containing no executable source code, exported functions, or testable logic, so there are no test files and coverage is 0%. The primary concerns raised by the diff are authoring defects: shell commands are concatenated directly with their prose descriptions without whitespace (e.g. 'Hello-WorldCreates', 'git initSets'), which would confuse readers following the instructions. All suggested tests are lightweight documentation-linting checks that could run in CI to guard against formatting regressions of this kind."
+      },
+      "refactorings": {
+        "file": "README",
+        "suggestions": [
+          {
+            "type": "modernize",
+            "location": "entire file (lines 1-6)",
+            "impact": "high",
+            "description": "Convert the plain-text README to Markdown (rename to README.md) so that GitHub renders it with formatting. Add a top-level heading, a brief introduction paragraph, and a fenced code block for the shell session. This is the idiomatic way to present a repository README on GitHub.",
+            "before": "Hello World!\n$ mkdir ~/Hello-WorldCreates a directory for your project called \"Hello-World\" in your user directory\n$ cd ~/Hello-WorldChanges the current working directory to your newly created directory\n$ git initSets up the necessary Git files\nInitialized empty Git repository in /Users/your_user_directory/Hello-World/.git/\n$ touch README",
+            "after": "# Hello World!\n\nA minimal example showing how to create a Git repository from scratch.\n\n## Setup\n\n```sh\n$ mkdir ~/Hello-World   # Creates a directory for your project called \"Hello-World\" in your user directory\n$ cd ~/Hello-World      # Changes the current working directory to your newly created directory\n$ git init              # Sets up the necessary Git files\n# Initialized empty Git repository in /Users/your_user_directory/Hello-World/.git/\n$ touch README\n```\n",
+            "benefits": "GitHub renders Markdown automatically, so readers see formatted headings and syntax-highlighted code blocks instead of a wall of plain text. Renaming to README.md also ensures the file is picked up as the repository's rendered front page."
+          },
+          {
+            "type": "simplify",
+            "location": "lines 2-4 (command + description concatenation)",
+            "impact": "high",
+            "description": "Each shell command and its human-readable description are concatenated on the same line with no separator (e.g., '$ mkdir ~/Hello-WorldCreates a directory...'). Separate them so the command is unambiguous. Inside a fenced code block the description can become an inline comment with '#', or the description can appear below the command as a prose line outside the block.",
+            "before": "$ mkdir ~/Hello-WorldCreates a directory for your project called \"Hello-World\" in your user directory\n$ cd ~/Hello-WorldChanges the current working directory to your newly created directory\n$ git initSets up the necessary Git files",
+            "after": "$ mkdir ~/Hello-World   # Creates a directory for your project called \"Hello-World\" in your user directory\n$ cd ~/Hello-World      # Changes the current working directory to your newly created directory\n$ git init              # Sets up the necessary Git files",
+            "benefits": "Removes the ambiguity about where the command ends and the description begins, making the commands copy-pasteable and immediately executable without editing."
+          },
+          {
+            "type": "simplify",
+            "location": "line 5 (raw terminal output inline with commands)",
+            "impact": "medium",
+            "description": "The line 'Initialized empty Git repository in /Users/your_user_directory/Hello-World/.git/' is terminal output, not a command, but it sits in the same unformatted block as the commands. It should be visually distinguished — either by a comment prefix, an indented prose note, or placement outside the code block — so readers know it is expected output rather than something to type.",
+            "before": "Initialized empty Git repository in /Users/your_user_directory/Hello-World/.git/",
+            "after": "# Output:\n# Initialized empty Git repository in /Users/your_user_directory/Hello-World/.git/",
+            "benefits": "Prevents readers from mistakenly trying to execute the output line as a shell command and makes the tutorial flow easier to follow."
+          },
+          {
+            "type": "simplify",
+            "location": "line 6 (missing newline at end of file)",
+            "impact": "low",
+            "description": "The file ends without a trailing newline. POSIX defines a text file as a sequence of lines each terminated by a newline character. Many tools (diff, cat, wc -l) behave unexpectedly when the final newline is absent. Add a newline after the last line.",
+            "before": "$ touch README\\ No newline at end of file",
+            "after": "$ touch README\n",
+            "benefits": "Ensures POSIX compliance and prevents spurious diff noise ('No newline at end of file') in future patches."
+          }
+        ],
+        "summary": "The README's primary problems are cosmetic and structural: shell commands are fused with their descriptions making them unparseable, there is no Markdown formatting, and the file lacks a trailing newline. Converting the file to README.md with a fenced code block, proper headings, and inline comments for descriptions would make it immediately readable on GitHub and copy-pasteable for new users. The missing trailing newline is a minor but widely expected POSIX convention that should also be fixed."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 1,
+    "overallScore": 41,
+    "criticalIssues": 0,
+    "highPriorityTests": 0,
+    "refactoringOpportunities": 4
+  },
+  "recommendations": [
+    {
+      "priority": "high",
+      "category": "maintainability",
+      "description": "Fix the command/description concatenation on lines 2–4. Each shell command (mkdir, cd, git init) is fused directly with its prose description (e.g. '$ mkdir ~/Hello-WorldCreates a directory…'). The commands are uncopyable in their current form. At minimum, place the description on a new line or use a '#' inline comment inside a code block.",
+      "files": [
+        "README"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "best-practice",
+      "description": "Convert the plain-text README to Markdown (README.md) and wrap all shell commands in a fenced ```sh code block. This makes GitHub render the file with formatting, syntax-highlights the commands, and matches the idiomatic standard for repository documentation.",
+      "files": [
+        "README"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "maintainability",
+      "description": "Add a top-level heading ('# Hello World!') and a brief introductory sentence so the README functions as a proper repository front page. Without any heading or structure, readers have no immediate context for the content.",
+      "files": [
+        "README"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "maintainability",
+      "description": "Visually distinguish the terminal output line ('Initialized empty Git repository in /Users/your_user_directory/Hello-World/.git/') from the commands. Mark it as expected output (e.g. with a '# Output:' comment prefix or prose below the code block) so readers do not mistake it for a command to execute.",
+      "files": [
+        "README"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "best-practice",
+      "description": "Standardise the placeholder style in the output path. '/Users/your_user_directory/' should use a clearly marked placeholder such as '/Users/<your-username>/' to signal to the reader that it is variable, not a literal path.",
+      "files": [
+        "README"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "best-practice",
+      "description": "Add a trailing newline at the end of the file to satisfy POSIX requirements for text files and prevent 'No newline at end of file' warnings in diffs and editors.",
+      "files": [
+        "README"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "testing",
+      "description": "Consider adding a lightweight CI documentation-lint step (e.g. a shell script or a Node test) that asserts: (1) every '$'-prefixed line is separated from prose, (2) the file ends with a newline, and (3) placeholder text uses angle-bracket notation. This guards against formatting regressions in future README edits.",
+      "files": [
+        "README"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-12-10T09:48:19.922Z",
+    "duration": 138988,
+    "agentVersions": {
+      "orchestrator": "claude-sonnet-4-6",
+      "code-quality-analyzer": "inherit (claude-sonnet-4-6)",
+      "test-coverage-analyzer": "inherit (claude-sonnet-4-6)",
+      "refactoring-suggester": "inherit (claude-sonnet-4-6)"
+    }
+  }
+}

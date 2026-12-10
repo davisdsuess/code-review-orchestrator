@@ -15,7 +15,8 @@
     "start": "node dist/main.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "verify": "tsx scripts/verify-reports.ts"
   },
   "keywords": [
     "claude",
@@ -38,10 +39,6 @@
     "tsx": "^4.7.0",
     "typescript": "^5.3.0",
     "vitest": "^4.0.16"
-  },
-  "vitest": {
-    "environment": "node",
-    "globals": true
   },
   "engines": {
     "node": ">=18"

@@ -1,0 +1,285 @@
+{
+  "pullRequest": {
+    "owner": "udacity",
+    "repo": "cd14715-simple-todo-app",
+    "number": 2
+  },
+  "fileReviews": [
+    {
+      "file": "src/todo.ts",
+      "codeQuality": {
+        "file": "src/todo.ts",
+        "issues": [
+          {
+            "line": 120,
+            "severity": "critical",
+            "category": "security",
+            "description": "SQL injection in searchTodos: the `keyword` parameter is interpolated directly into the SQL string via a template literal. An attacker can supply a value like `%' OR '1'='1` to dump the entire table, or use `'; DROP TABLE todos; --` to destroy data. The rest of the codebase consistently uses parameterized queries ($1, $2…) but this function abandons that pattern entirely.",
+            "suggestion": "Use a parameterized LIKE query: `const query = 'SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $1'; const param = [`%${keyword.replace(/[%_\\\\]/g, '\\\\$&')}%`]; await db.query(query, param);`"
+          },
+          {
+            "line": 128,
+            "severity": "critical",
+            "category": "security",
+            "description": "SQL injection in searchTodosByStatus: the `completed` parameter (typed as `string`, not `boolean`) is concatenated directly into the SQL string with the `+` operator. An attacker can supply `true OR 1=1` or a UNION SELECT payload to exfiltrate arbitrary data. The parameter should be a boolean typed at compile time and passed as a bind variable.",
+            "suggestion": "Change the parameter type to `boolean` and use a parameterized query: `export async function searchTodosByStatus(completed: boolean): Promise<Todo[]> { const sql = 'SELECT * FROM todos WHERE completed = $1'; return (await db.query(sql, [completed])) as Todo[]; }`"
+          },
+          {
+            "line": 136,
+            "severity": "critical",
+            "category": "security",
+            "description": "SQL injection in getTodosByUser: `userId` is interpolated directly into the template literal inside single-quoted SQL string delimiters. An attacker can close the quote early, e.g. `' OR '1'='1`, or inject a UNION SELECT to read any row in the database. Because this function also performs a JOIN, the blast radius includes both `todos` and `user_todos` tables.",
+            "suggestion": "Use a parameterized query: `const query = 'SELECT t.* FROM todos t JOIN user_todos ut ON t.id = ut.todo_id WHERE ut.user_id = $1'; return (await db.query(query, [userId])) as Todo[];`"
+          },
+          {
+            "line": 128,
+            "severity": "high",
+            "category": "bug-risk",
+            "description": "searchTodosByStatus accepts `completed` as `string` instead of `boolean`. The existing `updateTodoStatus` function correctly uses `boolean`. Callers that pass `'false'` will produce a truthy string, so the query will never filter out completed todos when the string is `'false'` (which is truthy in JavaScript). Even before the SQL injection is fixed, the type contract is wrong.",
+            "suggestion": "Change the signature to `searchTodosByStatus(completed: boolean): Promise<Todo[]>` to match the `Todo` interface's `completed: boolean` field and to let TypeScript catch bad callers at compile time."
+          },
+          {
+            "line": 148,
+            "severity": "medium",
+            "category": "security",
+            "description": "generateId uses `Math.random()`, which is not cryptographically secure. While this function predates the patch, the three new functions all call the same ID space indirectly through createTodo. Predictable IDs allow an attacker to enumerate or guess todo IDs, enabling IDOR attacks especially given getTodosByUser which now exposes cross-user data.",
+            "suggestion": "Use `crypto.randomUUID()` (Node 14.17+) or `import { randomBytes } from 'crypto'; return 'todo_' + randomBytes(16).toString('hex');` to generate unguessable IDs."
+          },
+          {
+            "line": 115,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "searchTodos, searchTodosByStatus, and getTodosByUser perform no authorization check: any caller can search all todos or look up todos for any userId. The existing getTodoById and getAllTodos have the same gap, but the new getTodosByUser function makes the IDOR surface explicit by accepting a user-controlled userId parameter with no validation that the requesting user owns that ID.",
+            "suggestion": "Pass the authenticated caller's identity (e.g. from a session or JWT) into these functions and add a WHERE clause or an equality check: `if (callerUserId !== userId) throw new Error('Forbidden');`"
+          },
+          {
+            "line": 120,
+            "severity": "low",
+            "category": "best-practice",
+            "description": "The LIKE wildcard characters `%` and `_` in `keyword` are not escaped even after switching to a parameterized query. A keyword of `%` will match every row, and `_` will act as a single-character wildcard. This is a correctness issue that also enables a denial-of-service through expensive full-table LIKE scans.",
+            "suggestion": "Escape LIKE metacharacters before binding: `const safe = keyword.replace(/[%_\\\\]/g, '\\\\$&');` and pass `%${safe}%` as the bind parameter."
+          }
+        ],
+        "overallScore": 16,
+        "summary": "All three functions introduced in this PR contain critical SQL injection vulnerabilities through direct string interpolation or concatenation into raw SQL queries — a stark regression from the consistently safe parameterized-query style used throughout the rest of the file. Additionally, searchTodosByStatus uses the wrong parameter type (string instead of boolean), and getTodosByUser exposes a clear IDOR vector. The pre-existing use of Math.random() for ID generation compounds the IDOR risk. No new functions may be merged until all three SQL injections are replaced with parameterized queries."
+      },
+      "testCoverage": {
+        "file": "src/todo.ts",
+        "hasTests": true,
+        "testFiles": [
+          "src/todo.test.ts"
+        ],
+        "untestedPaths": [
+          {
+            "type": "function",
+            "location": "searchTodos (line 113)",
+            "priority": "critical",
+            "reasoning": "Newly introduced function uses direct template-literal string interpolation in a SQL query, creating a SQL injection vulnerability. It has zero test coverage, so neither the happy path nor any injection payload is exercised. This is a security-critical code path introduced by this PR.",
+            "suggestedTest": "it('searchTodos - returns matching todos for a valid keyword', async () => {\n  const mockRows = [{ id: '1', title: 'Buy milk', description: 'From the store', completed: false, createdAt: new Date() }];\n  jest.spyOn(db, 'query').mockResolvedValueOnce(mockRows);\n  const result = await searchTodos('milk');\n  expect(result).toEqual(mockRows);\n  expect(db.query).toHaveBeenCalledWith(expect.stringContaining('milk'));\n});"
+          },
+          {
+            "type": "function",
+            "location": "searchTodosByStatus (line 125)",
+            "priority": "critical",
+            "reasoning": "Newly introduced function concatenates user-supplied input directly into a SQL string without any type checking or parameterization, allowing boolean/string injection. Completely untested; neither the return value nor the constructed SQL string is ever asserted on.",
+            "suggestedTest": "it('searchTodosByStatus - returns todos matching the completed status', async () => {\n  const mockRows = [{ id: '2', title: 'Task', description: '', completed: true, createdAt: new Date() }];\n  jest.spyOn(db, 'query').mockResolvedValueOnce(mockRows);\n  const result = await searchTodosByStatus('true');\n  expect(result).toEqual(mockRows);\n  expect(db.query).toHaveBeenCalledWith('SELECT * FROM todos WHERE completed = true');\n});"
+          },
+          {
+            "type": "function",
+            "location": "getTodosByUser (line 136)",
+            "priority": "critical",
+            "reasoning": "Newly introduced function interpolates a userId directly into a SQL JOIN query inside a template literal with no sanitization or parameterized binding. A malicious userId can break out of the string literal. Completely untested.",
+            "suggestedTest": "it('getTodosByUser - returns todos belonging to the given user', async () => {\n  const mockRows = [{ id: '3', title: 'User task', description: '', completed: false, createdAt: new Date() }];\n  jest.spyOn(db, 'query').mockResolvedValueOnce(mockRows);\n  const result = await getTodosByUser('user-123');\n  expect(result).toEqual(mockRows);\n  expect(db.query).toHaveBeenCalledWith(expect.stringContaining(\"ut.user_id = 'user-123'\"));\n});"
+          },
+          {
+            "type": "function",
+            "location": "createTodo (line 48)",
+            "priority": "high",
+            "reasoning": "createTodo is imported in the test file but never actually called — no db mock is configured, so any call would throw. The validation-failure throw branch, the sanitization of title/description, the constructed Todo object shape, and the parameterized SQL call are all unverified.",
+            "suggestedTest": "it('createTodo - creates and returns a valid todo with sanitized fields', async () => {\n  jest.spyOn(db, 'query').mockResolvedValueOnce([]);\n  const input: CreateTodoInput = { title: '  Buy milk  ', description: '<b>bold</b>' };\n  const result = await createTodo(input);\n  expect(result.title).toBe('Buy milk');\n  expect(result.completed).toBe(false);\n});"
+          },
+          {
+            "type": "function",
+            "location": "getAllTodos (line 76)",
+            "priority": "high",
+            "reasoning": "getAllTodos is never referenced in any test. The correct ORDER BY query and the cast to Todo[] are unverified.",
+            "suggestedTest": "it('getAllTodos - returns all todos ordered by created_at DESC', async () => {\n  const mockRows = [{ id: '1', title: 'First', description: '', completed: false, createdAt: new Date() }];\n  jest.spyOn(db, 'query').mockResolvedValueOnce(mockRows);\n  const result = await getAllTodos();\n  expect(result).toEqual(mockRows);\n  expect(db.query).toHaveBeenCalledWith('SELECT * FROM todos ORDER BY created_at DESC');\n});"
+          },
+          {
+            "type": "function",
+            "location": "getTodoById (line 83)",
+            "priority": "high",
+            "reasoning": "getTodoById is never called in any test. The null-return branch when rows.length === 0 (line 87) and the happy-path return of rows[0] are both untested.",
+            "suggestedTest": "it('getTodoById - returns null when todo does not exist', async () => {\n  jest.spyOn(db, 'query').mockResolvedValueOnce([]);\n  const result = await getTodoById('nonexistent');\n  expect(result).toBeNull();\n});"
+          },
+          {
+            "type": "function",
+            "location": "updateTodoStatus (line 95)",
+            "priority": "medium",
+            "reasoning": "updateTodoStatus is never tested. The parameterized query structure and argument order are unverified.",
+            "suggestedTest": "it('updateTodoStatus - calls db.query with correct parameterized arguments', async () => {\n  jest.spyOn(db, 'query').mockResolvedValueOnce([]);\n  await updateTodoStatus('todo_1', true);\n  expect(db.query).toHaveBeenCalledWith('UPDATE todos SET completed = $1 WHERE id = $2', [true, 'todo_1']);\n});"
+          },
+          {
+            "type": "function",
+            "location": "deleteTodo (line 102)",
+            "priority": "medium",
+            "reasoning": "deleteTodo is never tested. The parameterized delete query and its argument are unverified.",
+            "suggestedTest": "it('deleteTodo - calls db.query with the correct id parameter', async () => {\n  jest.spyOn(db, 'query').mockResolvedValueOnce([]);\n  await deleteTodo('todo_1');\n  expect(db.query).toHaveBeenCalledWith('DELETE FROM todos WHERE id = $1', ['todo_1']);\n});"
+          },
+          {
+            "type": "branch",
+            "location": "validateTodoInput (line 24)",
+            "priority": "low",
+            "reasoning": "The branch `input.title.trim().length === 0` covers whitespace-only titles (e.g. '   '). No existing test passes a whitespace-only string.",
+            "suggestedTest": "it('validateTodoInput - returns false for whitespace-only title', () => {\n  expect(validateTodoInput({ title: '   ', description: 'Some description' })).toBe(false);\n});"
+          },
+          {
+            "type": "edge-case",
+            "location": "searchTodos (line 113)",
+            "priority": "high",
+            "reasoning": "An empty string keyword produces `LIKE '%%'` which matches every row — functionally equivalent to getAllTodos but via the vulnerable code path. This boundary value is untested and behaviourally surprising.",
+            "suggestedTest": "it('searchTodos - empty keyword matches all rows', async () => {\n  jest.spyOn(db, 'query').mockResolvedValueOnce([{ id: '1' }]);\n  const result = await searchTodos('');\n  expect(result).toHaveLength(1);\n});"
+          }
+        ],
+        "coverageEstimate": 18,
+        "summary": "The existing test file covers only validateTodoInput (3 of 4 branches) and sanitizeInput (2 cases), giving meaningful coverage for just those two pure functions. All three functions introduced by this PR — searchTodos, searchTodosByStatus, and getTodosByUser — are completely untested, as are createTodo (despite being imported), getAllTodos, getTodoById, updateTodoStatus, and deleteTodo. Given that the new functions contain explicit SQL injection vulnerabilities, the absence of any test exercising their query-construction logic is a critical gap."
+      },
+      "refactorings": {
+        "file": "src/todo.ts",
+        "suggestions": [
+          {
+            "type": "pattern-improvement",
+            "location": "searchTodos, searchTodosByStatus, getTodosByUser (lines 114-143)",
+            "impact": "high",
+            "description": "All three new functions build SQL strings through direct interpolation or concatenation instead of using parameterized queries, which is the established pattern in every other function in the file. Replace each interpolated query with a parameterized equivalent to match the existing convention.",
+            "before": "export async function searchTodos(keyword: string): Promise<Todo[]> {\n  const query = `SELECT * FROM todos WHERE title LIKE '%${keyword}%' OR description LIKE '%${keyword}%'`;\n  const rows = await db.query(query);\n  return rows as Todo[];\n}\n\nexport async function searchTodosByStatus(completed: string): Promise<Todo[]> {\n  const sql = \"SELECT * FROM todos WHERE completed = \" + completed;\n  const rows = await db.query(sql);\n  return rows as Todo[];\n}\n\nexport async function getTodosByUser(userId: string): Promise<Todo[]> {\n  const query = `SELECT t.* FROM todos t JOIN user_todos ut ON t.id = ut.todo_id WHERE ut.user_id = '${userId}'`;\n  const rows = await db.query(query);\n  return rows as Todo[];\n}",
+            "after": "export async function searchTodos(keyword: string): Promise<Todo[]> {\n  const query = 'SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $1';\n  const rows = await db.query(query, [`%${keyword}%`]);\n  return rows as Todo[];\n}\n\nexport async function searchTodosByStatus(completed: boolean): Promise<Todo[]> {\n  const query = 'SELECT * FROM todos WHERE completed = $1';\n  const rows = await db.query(query, [completed]);\n  return rows as Todo[];\n}\n\nexport async function getTodosByUser(userId: string): Promise<Todo[]> {\n  const query =\n    'SELECT t.* FROM todos t JOIN user_todos ut ON t.id = ut.todo_id WHERE ut.user_id = $1';\n  const rows = await db.query(query, [userId]);\n  return rows as Todo[];\n}",
+            "benefits": "Aligns all three functions with the parameterized-query convention already established in the file, eliminating the structural inconsistency and removing all SQL injection vectors in one pass."
+          },
+          {
+            "type": "rename",
+            "location": "searchTodosByStatus (lines 126-131)",
+            "impact": "medium",
+            "description": "The parameter `completed` is typed as `string` in the new function but the `Todo` interface declares `completed: boolean`. Rename the parameter type to `boolean` and rename the function to `getTodosByStatus` to match the naming pattern of `getTodoById` and `getTodosByUser`, distinguishing a filter-fetch from a text search.",
+            "before": "export async function searchTodosByStatus(completed: string): Promise<Todo[]> {",
+            "after": "export async function getTodosByStatus(completed: boolean): Promise<Todo[]> {",
+            "benefits": "Removes the type mismatch between the parameter and the domain model, and makes the function's role (fetch-by-filter) clear from its name rather than implying a text search."
+          },
+          {
+            "type": "extract-function",
+            "location": "searchTodos, searchTodosByStatus, getTodosByUser, getAllTodos, getTodoById (lines 75-143)",
+            "impact": "medium",
+            "description": "Every query function ends with `const rows = await db.query(...); return rows as Todo[];`. Extract a small typed helper `queryTodos(sql: string, params?: unknown[]): Promise<Todo[]>` to centralise the cast and make each public function a single-line expression of intent.",
+            "before": "// repeated in every function:\nconst rows = await db.query(query, params);\nreturn rows as Todo[];",
+            "after": "async function queryTodos(sql: string, params?: unknown[]): Promise<Todo[]> {\n  const rows = await db.query(sql, params);\n  return rows as Todo[];\n}\n\nexport async function searchTodos(keyword: string): Promise<Todo[]> {\n  return queryTodos(\n    'SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $1',\n    [`%${keyword}%`]\n  );\n}\n\nexport async function getAllTodos(): Promise<Todo[]> {\n  return queryTodos('SELECT * FROM todos ORDER BY created_at DESC');\n}",
+            "benefits": "Removes the repeated cast (`as Todo[]`) from every function, leaving a single source of truth for how raw database rows are coerced to the domain type."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "generateId (lines 147-149)",
+            "impact": "medium",
+            "description": "`generateId` combines `Date.now()` with a short random suffix. Under concurrent requests in the same millisecond the collision probability is non-trivial. Replace it with `crypto.randomUUID()` and accept it as an optional parameter in `createTodo` to allow deterministic test IDs.",
+            "before": "function generateId(): string {\n  return `todo_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;\n}",
+            "after": "import { randomUUID } from 'node:crypto';\n\nexport async function createTodo(\n  input: CreateTodoInput,\n  idFactory: () => string = randomUUID\n): Promise<Todo> {\n  // ...\n  const todo: Todo = { id: idFactory(), ... };\n}",
+            "benefits": "Eliminates the collision window, removes a custom reimplementation of a platform primitive, and makes the ID source injectable so unit tests can supply stable IDs without mocking `Date` or `Math.random`."
+          },
+          {
+            "type": "simplify",
+            "location": "validateTodoInput (lines 23-33)",
+            "impact": "low",
+            "description": "The function uses three separate early-return `if` blocks that each return `false`, then falls through to `return true`. The intent is clearer as a single boolean expression.",
+            "before": "export function validateTodoInput(input: CreateTodoInput): boolean {\n  if (!input.title || input.title.trim().length === 0) {\n    return false;\n  }\n  if (input.title.length > 200) {\n    return false;\n  }\n  if (input.description && input.description.length > 1000) {\n    return false;\n  }\n  return true;\n}",
+            "after": "export function validateTodoInput(input: CreateTodoInput): boolean {\n  const titleValid =\n    Boolean(input.title) &&\n    input.title.trim().length > 0 &&\n    input.title.length <= 200;\n  const descriptionValid =\n    !input.description || input.description.length <= 1000;\n  return titleValid && descriptionValid;\n}",
+            "benefits": "All validation conditions are readable in one pass; adding a new constraint is a single line rather than a new if/return false block."
+          }
+        ],
+        "summary": "The three functions added in this PR abandon the parameterized-query convention established by every other function in the file, and introduce a type mismatch (`completed: string` vs the domain's `boolean`). The highest-priority refactoring is replacing all string-interpolated queries with parameterized equivalents and correcting the parameter type. Secondary improvements include extracting a `queryTodos` helper to centralize the repeated `rows as Todo[]` cast, replacing the custom `generateId` with `crypto.randomUUID()` for correctness and testability, and flattening `validateTodoInput` into a single boolean expression."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 1,
+    "overallScore": 17,
+    "criticalIssues": 3,
+    "highPriorityTests": 7,
+    "refactoringOpportunities": 5
+  },
+  "recommendations": [
+    {
+      "priority": "critical",
+      "category": "security",
+      "description": "Replace all three SQL injection vulnerabilities before merging. `searchTodos` (line 120), `searchTodosByStatus` (line 128), and `getTodosByUser` (line 136) each embed user-supplied input directly into raw SQL strings via template literals or string concatenation. Switch all three to parameterized queries using the `$1`/`$2` placeholder style already established by the rest of the file.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "critical",
+      "category": "testing",
+      "description": "Add tests for all three new functions covering both happy paths and injection payloads. The test file currently provides 0% coverage of `searchTodos`, `searchTodosByStatus`, and `getTodosByUser`. At minimum, assert that the constructed SQL never embeds the raw input string, and verify that parameterized bind variables are used correctly.",
+      "files": [
+        "src/todo.test.ts",
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "bug-risk",
+      "description": "Fix the wrong parameter type on `searchTodosByStatus`. The parameter is typed as `string` but the `Todo` interface and all other functions use `completed: boolean`. Passing the string `'false'` is truthy in JavaScript, meaning the function will silently return the wrong rows — the fix is to change the signature to `searchTodosByStatus(completed: boolean)`.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "security",
+      "description": "Add authorization checks to `getTodosByUser`. The function accepts any `userId` without verifying that the requesting caller owns that user ID, creating an Insecure Direct Object Reference (IDOR) vulnerability. Pass the authenticated caller's identity into the function and reject mismatches.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "testing",
+      "description": "Extend test coverage to the existing untested functions: `createTodo`, `getAllTodos`, `getTodoById`, `updateTodoStatus`, and `deleteTodo`. These are all completely uncovered despite `createTodo` being imported in the test file. Mocking `db.query` per test is the recommended approach.",
+      "files": [
+        "src/todo.test.ts",
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "refactoring",
+      "description": "Extract a private `queryTodos(sql, params?)` helper to remove the repeated `const rows = await db.query(...); return rows as Todo[];` pattern that appears in every query function. This centralises the `as Todo[]` cast and makes each public function a single declarative expression.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "security",
+      "description": "Replace `generateId`'s `Math.random()` with `crypto.randomUUID()`. The current implementation is not cryptographically secure and IDs can be predicted or guessed, enabling enumeration attacks — particularly dangerous now that `getTodosByUser` ties todos to user accounts.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "best-practice",
+      "description": "Escape LIKE metacharacters (`%` and `_`) in `searchTodos` even after switching to parameterized queries. An unescaped `%` keyword will match every row, acting as an accidental full-table scan and potential denial-of-service vector.",
+      "files": [
+        "src/todo.ts"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-12-10T09:30:26.681Z",
+    "duration": 213374,
+    "agentVersions": {
+      "orchestrator": "claude-sonnet-4-6",
+      "code-quality-analyzer": "inherit (claude-sonnet-4-6)",
+      "test-coverage-analyzer": "inherit (claude-sonnet-4-6)",
+      "refactoring-suggester": "inherit (claude-sonnet-4-6)"
+    }
+  }
+}
